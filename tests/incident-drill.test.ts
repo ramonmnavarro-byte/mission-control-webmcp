@@ -14,7 +14,7 @@ describe('fictional incident drill', () => {
 
   it('rejects invalid or out-of-order incident actions', () => {
     const store = createDemoStore()
-    expect(() => store.advanceIncident({ action: 'contain' })).toThrow(/start/i)
+    expect(() => store.advanceIncident({ action: 'contain' })).toThrow(/active/i)
     expect(() => store.advanceIncident({ action: 'launch-shell' })).toThrow()
   })
 

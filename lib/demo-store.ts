@@ -7,7 +7,9 @@ export const createTaskInputSchema = z.object({
 }).strict()
 export const incidentActionSchema = z.object({ action:z.enum(['start','contain','resolve','reset']), source:z.enum(['human','webmcp']).default('human') }).strict()
 
-const blockedTerms=['production','customer','client','crm','email','calendar','database','api key','secret','password','token']
+const blockedTerms=['production','customer','client','crm','email','calendar','database','api key','apikey','secret','password','token']
+// ponytail: optional trailing s only. "tokenized" still passes; stem if that shows up.
+const blockedTerm=new RegExp(`(?<![a-z0-9])(?:${blockedTerms.map((term)=>term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')})s?(?![a-z0-9])`,'i')
 const DEMO_CHECKS=[
   {id:'dependency-health',label:'Dependency audit',evidence:'Pinned demo dependencies have a verified zero-vulnerability production audit.',remediation:'Keep the lockfile current and rerun the real local dependency audit before release.'},
   {id:'secret-pattern-guard',label:'Secret exposure guard',evidence:'The demo boundary declares no credentials and the repository privacy gate is clean.',remediation:'Keep environment files excluded and rerun the real local privacy scan before release.'},
@@ -19,6 +21,7 @@ const DEMO_CHECKS=[
 
 function createChecks(){return DEMO_CHECKS.map((check)=>({...check,status:'pass' as const,severity:'info' as const}))}
 function summarize(checks:ReturnType<typeof createChecks>){return checks.reduce<Record<Severity,number>>((summary,check)=>({...summary,[check.severity]:summary[check.severity]+1}),{critical:0,high:0,medium:0,low:0,info:0})}
+function deepFreeze<T>(value:T):T{if(value!==null&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value as object))deepFreeze(child);Object.freeze(value)}return value}
 const checks=createChecks()
 const shieldSeed:ShieldWallState={
   disclaimer:'Demo security checks only — not a professional penetration test and never a scan of real systems.',runNumber:4,
@@ -33,16 +36,17 @@ const seed:DemoSnapshot={
   shieldWall:shieldSeed,
   incident:{id:'drill-lumen-signal',title:'Lumen signal anomaly',status:'ready',summary:'A fictional signal burst is ready for a reversible response drill.',audit:[{id:'incident-audit-1',event:'Incident drill ready',at:'2026-08-27T13:30:00.000Z',source:'human',tone:'info'}]},
 }
+const initialSnapshot=deepFreeze(seed)
 
 export interface DemoStoreOptions{now?:()=>Date}
 export interface DemoStore{getSnapshot():DemoSnapshot;createTask(input:unknown):DemoTask;runSecurityScan():ShieldWallState;advanceIncident(input:unknown):IncidentState;subscribe(listener:()=>void):()=>void}
 export function createDemoStore(options:DemoStoreOptions={}):DemoStore{
-  let snapshot:DemoSnapshot=structuredClone(seed),taskId=4,auditId=2;const listeners=new Set<()=>void>();const now=options.now??(()=>new Date());const publish=()=>listeners.forEach((listener)=>listener())
+  let snapshot:DemoSnapshot=initialSnapshot,taskId=4,auditId=2;const listeners=new Set<()=>void>();const now=options.now??(()=>new Date());const publish=()=>listeners.forEach((listener)=>listener())
   return{
     getSnapshot:()=>snapshot,
-    createTask(input){const parsed=createTaskInputSchema.parse(input);if(blockedTerms.some((term)=>parsed.title.toLowerCase().includes(term)))throw new Error('Demo tasks cannot reference external workflows.');const task:DemoTask={id:`demo-task-${taskId++}`,...parsed,status:'queued',ephemeral:true};snapshot={...snapshot,tasks:[task,...snapshot.tasks]};publish();return task},
-    runSecurityScan(){const ranAt=now(),newChecks=createChecks(),runNumber=snapshot.shieldWall.runNumber+1;const shieldWall:ShieldWallState={...snapshot.shieldWall,runNumber,lastRunAt:ranAt.toISOString(),nextRunAt:new Date(ranAt.getTime()+86_400_000).toISOString(),checks:newChecks,severity:summarize(newChecks),history:[{id:`scan-history-${runNumber}`,ranAt:ranAt.toISOString(),score:100,findings:0},...snapshot.shieldWall.history].slice(0,7)};snapshot={...snapshot,shieldWall};publish();return shieldWall},
-    advanceIncident(input){const{action,source}=incidentActionSchema.parse(input),current=snapshot.incident.status;const expected:Partial<Record<IncidentAction,IncidentState['status']>>={start:'ready',contain:'active',resolve:'contained'};if(action!=='reset'&&current!==expected[action]){const required=action==='contain'?'start':action==='resolve'?'contain':'reset';throw new Error(`Incident action requires ${required} first.`)}const status:IncidentState['status']=action==='start'?'active':action==='contain'?'contained':action==='resolve'?'resolved':'ready';const event=action==='start'?'Fictional signal drill started':action==='contain'?'Fictional signal contained':action==='resolve'?'Demo incident resolved':'Incident drill reset to ready';const tone=action==='start'?'warning' as const:action==='contain'||action==='resolve'?'ok' as const:'info' as const;const summary=status==='ready'?'A fictional signal burst is ready for a reversible response drill.':status==='active'?'The fictional signal is active inside the in-memory simulation.':status==='contained'?'The fictional signal is isolated; no real system was affected.':'The fictional drill is resolved and can be reset.';const incident:IncidentState={...snapshot.incident,status,summary,audit:[{id:`incident-audit-${auditId++}`,event,at:now().toISOString(),source,tone},...snapshot.incident.audit].slice(0,8)};snapshot={...snapshot,incident};publish();return incident},
+    createTask(input){const parsed=createTaskInputSchema.parse(input);if(blockedTerm.test(parsed.title))throw new Error('Demo tasks cannot reference external workflows.');const task:DemoTask=Object.freeze({id:`demo-task-${taskId++}`,...parsed,status:'queued',ephemeral:true});snapshot=Object.freeze({...snapshot,tasks:Object.freeze([task,...snapshot.tasks])});publish();return task},
+    runSecurityScan(){const ranAt=now(),runNumber=snapshot.shieldWall.runNumber+1;const entry=Object.freeze({id:`scan-history-${runNumber}`,ranAt:ranAt.toISOString(),score:100,findings:0});const shieldWall:ShieldWallState=Object.freeze({...snapshot.shieldWall,runNumber,lastRunAt:ranAt.toISOString(),nextRunAt:new Date(ranAt.getTime()+86_400_000).toISOString(),history:Object.freeze([entry,...snapshot.shieldWall.history].slice(0,7))});snapshot=Object.freeze({...snapshot,shieldWall});publish();return shieldWall},
+    advanceIncident(input){const{action,source}=incidentActionSchema.parse(input),current=snapshot.incident.status;const expected:Partial<Record<IncidentAction,IncidentState['status']>>={start:'ready',contain:'active',resolve:'contained'};if(action!=='reset'&&current!==expected[action])throw new Error(`Incident action is only valid from ${expected[action]}.`);const status:IncidentState['status']=action==='start'?'active':action==='contain'?'contained':action==='resolve'?'resolved':'ready';const event=action==='start'?'Fictional signal drill started':action==='contain'?'Fictional signal contained':action==='resolve'?'Demo incident resolved':'Incident drill reset to ready';const tone=action==='start'?'warning' as const:action==='contain'||action==='resolve'?'ok' as const:'info' as const;const summary=status==='ready'?'A fictional signal burst is ready for a reversible response drill.':status==='active'?'The fictional signal is active inside the in-memory simulation.':status==='contained'?'The fictional signal is isolated; no real system was affected.':'The fictional drill is resolved and can be reset.';const audit=Object.freeze([Object.freeze({id:`incident-audit-${auditId++}`,event,at:now().toISOString(),source,tone}),...snapshot.incident.audit].slice(0,8));const incident:IncidentState=Object.freeze({...snapshot.incident,status,summary,audit});snapshot=Object.freeze({...snapshot,incident});publish();return incident},
     subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener)},
   }
 }

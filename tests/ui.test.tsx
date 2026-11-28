@@ -32,6 +32,15 @@ describe('UI', () => {
     expect(screen.getByText(/fictional signal contained/i)).toBeInTheDocument()
   })
 
+  it('recomputes the 3-run trend after a scan', async () => {
+    const user = userEvent.setup()
+    render(<MissionControl />)
+    expect(screen.getByText('+17')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /run demo scan/i }))
+    expect(screen.getByText('+8')).toBeInTheDocument()
+    expect(screen.queryByText('+17')).not.toBeInTheDocument()
+  })
+
   it('previews the compact simulated scheduled report', async () => {
     const user = userEvent.setup()
     render(<MissionControl />)
