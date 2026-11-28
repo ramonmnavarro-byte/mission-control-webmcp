@@ -1,6 +1,6 @@
 import type { ShieldWallState } from './types'
 
-const reportTime=(iso:string)=>iso.replace('T',' ').slice(0,16)+' UTC'
+export const formatDemoStamp=(iso:string)=>iso.replace('T',' ').slice(0,16)+' UTC'
 export interface ScheduledReport{
   readonly schedule:string
   readonly status:string
@@ -15,13 +15,14 @@ export interface ScheduledReport{
 
 export function formatScheduledReport(shield:ShieldWallState):ScheduledReport{
   const passed=shield.checks.filter((check)=>check.status==='pass').length
-  const findings=shield.history[0].findings
-  const last=reportTime(shield.lastRunAt),next=reportTime(shield.nextRunAt)
+  const latest=shield.history[0]
+  const findings=latest?.findings??0
+  const last=formatDemoStamp(shield.lastRunAt),next=formatDemoStamp(shield.nextRunAt)
   return{
     schedule:'Simulated daily · manual or WebMCP trigger only',
     status:`${findings===0?'Ready':'Attention'} · ${passed}/${shield.checks.length} demo checks passed`,
-    lastReport:`Report #${shield.runNumber} · ${reportTime(shield.lastRunAt)} · score ${shield.history[0].score}`,
-    nextWindow:`Window ${reportTime(shield.nextRunAt)}`,
+    lastReport:`Report #${shield.runNumber} · ${formatDemoStamp(shield.lastRunAt)} · score ${latest?.score??0}`,
+    nextWindow:`Window ${formatDemoStamp(shield.nextRunAt)}`,
     summary:`${shield.checks.length} checks · ${findings} actionable findings · ${shield.severity.info} informational assurances`,
     severities:`Critical ${shield.severity.critical} · High ${shield.severity.high} · Medium ${shield.severity.medium} · Low ${shield.severity.low} · Info ${shield.severity.info}`,
     remediations:`${shield.checks.filter((check)=>check.remediation.length>0).length} preventive remediations documented`,
